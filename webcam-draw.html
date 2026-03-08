@@ -1,0 +1,683 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>WebCam Draw</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Syne:wght@700;800&display=swap');
+
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  :root {
+    --bg: #0a0a0f;
+    --panel: #12121a;
+    --border: #2a2a3a;
+    --accent: #00ffcc;
+    --accent2: #ff3366;
+    --accent3: #ffcc00;
+    --text: #e8e8f0;
+    --muted: #555570;
+  }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'DM Mono', monospace;
+    height: 100vh;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+
+  header {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    padding: 12px 20px;
+    border-bottom: 1px solid var(--border);
+    background: var(--panel);
+    flex-shrink: 0;
+  }
+
+  header h1 {
+    font-family: 'Syne', sans-serif;
+    font-weight: 800;
+    font-size: 18px;
+    letter-spacing: -0.5px;
+    color: var(--accent);
+  }
+
+  header .dot {
+    width: 8px; height: 8px;
+    border-radius: 50%;
+    background: var(--accent2);
+    animation: pulse 2s infinite;
+  }
+
+  @keyframes pulse {
+    0%, 100% { opacity: 1; transform: scale(1); }
+    50% { opacity: 0.5; transform: scale(0.8); }
+  }
+
+  .main {
+    display: flex;
+    flex: 1;
+    overflow: hidden;
+  }
+
+  .canvas-area {
+    flex: 1;
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: #050508;
+    overflow: hidden;
+  }
+
+  #videoEl {
+    position: absolute;
+    width: 100%; height: 100%;
+    object-fit: cover;
+    opacity: 0.85;
+  }
+
+  #drawCanvas {
+    position: absolute;
+    width: 100%; height: 100%;
+    cursor: crosshair;
+    touch-action: none;
+  }
+
+  .start-overlay {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 16px;
+    background: rgba(5,5,8,0.9);
+    z-index: 10;
+  }
+
+  .start-overlay p {
+    color: var(--muted);
+    font-size: 13px;
+  }
+
+  .btn-start {
+    font-family: 'Syne', sans-serif;
+    font-weight: 700;
+    font-size: 15px;
+    padding: 14px 32px;
+    background: transparent;
+    border: 2px solid var(--accent);
+    color: var(--accent);
+    cursor: pointer;
+    letter-spacing: 1px;
+    transition: all 0.2s;
+    position: relative;
+    overflow: hidden;
+  }
+
+  .btn-start::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: var(--accent);
+    transform: translateX(-100%);
+    transition: transform 0.2s;
+    z-index: -1;
+  }
+
+  .btn-start:hover {
+    color: var(--bg);
+  }
+
+  .btn-start:hover::after {
+    transform: translateX(0);
+  }
+
+  /* Sidebar */
+  .sidebar {
+    width: 200px;
+    flex-shrink: 0;
+    background: var(--panel);
+    border-left: 1px solid var(--border);
+    display: flex;
+    flex-direction: column;
+    overflow-y: auto;
+  }
+
+  .section {
+    padding: 14px;
+    border-bottom: 1px solid var(--border);
+  }
+
+  .section-label {
+    font-size: 10px;
+    color: var(--muted);
+    letter-spacing: 2px;
+    text-transform: uppercase;
+    margin-bottom: 10px;
+  }
+
+  /* Tool buttons */
+  .tools {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 6px;
+  }
+
+  .tool-btn {
+    background: transparent;
+    border: 1px solid var(--border);
+    color: var(--muted);
+    padding: 8px 4px;
+    cursor: pointer;
+    font-family: 'DM Mono', monospace;
+    font-size: 11px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 4px;
+    transition: all 0.15s;
+  }
+
+  .tool-btn svg {
+    width: 18px; height: 18px;
+  }
+
+  .tool-btn:hover {
+    border-color: var(--accent);
+    color: var(--accent);
+  }
+
+  .tool-btn.active {
+    border-color: var(--accent);
+    color: var(--accent);
+    background: rgba(0,255,204,0.08);
+  }
+
+  /* Colors */
+  .colors {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+
+  .color-swatch {
+    width: 24px; height: 24px;
+    border-radius: 4px;
+    cursor: pointer;
+    border: 2px solid transparent;
+    transition: transform 0.15s, border-color 0.15s;
+  }
+
+  .color-swatch:hover { transform: scale(1.15); }
+  .color-swatch.active { border-color: #fff; }
+
+  .color-custom {
+    width: 24px; height: 24px;
+    border-radius: 4px;
+    cursor: pointer;
+    border: 1px dashed var(--border);
+    background: transparent;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 14px; color: var(--muted);
+    transition: border-color 0.15s;
+  }
+  .color-custom:hover { border-color: var(--accent); color: var(--accent); }
+
+  /* Slider */
+  .slider-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 8px;
+  }
+
+  .slider-row label {
+    font-size: 11px;
+    color: var(--muted);
+    width: 40px;
+    flex-shrink: 0;
+  }
+
+  input[type=range] {
+    flex: 1;
+    accent-color: var(--accent);
+    height: 4px;
+  }
+
+  .slider-val {
+    font-size: 11px;
+    color: var(--text);
+    width: 26px;
+    text-align: right;
+  }
+
+  /* Toggle */
+  .toggle-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 8px;
+  }
+
+  .toggle-row label {
+    font-size: 11px;
+    color: var(--muted);
+  }
+
+  .toggle {
+    position: relative;
+    width: 32px; height: 18px;
+  }
+
+  .toggle input { display: none; }
+
+  .toggle-track {
+    position: absolute;
+    inset: 0;
+    background: var(--border);
+    border-radius: 9px;
+    cursor: pointer;
+    transition: background 0.2s;
+  }
+
+  .toggle-thumb {
+    position: absolute;
+    top: 3px; left: 3px;
+    width: 12px; height: 12px;
+    background: #fff;
+    border-radius: 50%;
+    transition: transform 0.2s;
+    pointer-events: none;
+  }
+
+  .toggle input:checked ~ .toggle-track { background: var(--accent); }
+  .toggle input:checked ~ .toggle-thumb { transform: translateX(14px); }
+
+  /* Bottom actions */
+  .actions {
+    padding: 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    margin-top: auto;
+  }
+
+  .action-btn {
+    background: transparent;
+    border: 1px solid var(--border);
+    color: var(--muted);
+    padding: 8px;
+    cursor: pointer;
+    font-family: 'DM Mono', monospace;
+    font-size: 11px;
+    letter-spacing: 1px;
+    text-transform: uppercase;
+    transition: all 0.15s;
+  }
+
+  .action-btn:hover { border-color: var(--accent2); color: var(--accent2); }
+  .action-btn.save-btn:hover { border-color: var(--accent3); color: var(--accent3); }
+
+  /* Preview ghost while drawing */
+  .info-bar {
+    position: absolute;
+    bottom: 12px;
+    left: 12px;
+    font-size: 11px;
+    color: rgba(255,255,255,0.4);
+    pointer-events: none;
+    letter-spacing: 1px;
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="dot"></div>
+  <h1>WEBCAM DRAW</h1>
+</header>
+
+<div class="main">
+  <div class="canvas-area">
+    <video id="videoEl" autoplay playsinline muted></video>
+    <canvas id="drawCanvas"></canvas>
+
+    <div class="start-overlay" id="overlay">
+      <p>カメラへのアクセスを許可してください</p>
+      <button class="btn-start" id="startBtn">▶ カメラを起動</button>
+    </div>
+
+    <div class="info-bar" id="infoBar">ドラッグして描画</div>
+  </div>
+
+  <div class="sidebar">
+    <div class="section">
+      <div class="section-label">ツール</div>
+      <div class="tools">
+        <button class="tool-btn active" data-tool="line" title="直線">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="4" y1="20" x2="20" y2="4"/></svg>
+          直線
+        </button>
+        <button class="tool-btn" data-tool="rect" title="長方形">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="6" width="16" height="12"/></svg>
+          矩形
+        </button>
+        <button class="tool-btn" data-tool="circle" title="円">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="8"/></svg>
+          円
+        </button>
+        <button class="tool-btn" data-tool="arrow" title="矢印">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="4" y1="20" x2="20" y2="4"/><polyline points="10,4 20,4 20,14"/></svg>
+          矢印
+        </button>
+        <button class="tool-btn" data-tool="cross" title="×印">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="5" y1="5" x2="19" y2="19"/><line x1="19" y1="5" x2="5" y2="19"/></svg>
+          ×印
+        </button>
+        <button class="tool-btn" data-tool="measure" title="計測線">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="4" y1="12" x2="20" y2="12"/><line x1="4" y1="9" x2="4" y2="15"/><line x1="20" y1="9" x2="20" y2="15"/></svg>
+          計測
+        </button>
+      </div>
+    </div>
+
+    <div class="section">
+      <div class="section-label">カラー</div>
+      <div class="colors">
+        <div class="color-swatch active" style="background:#00ffcc" data-color="#00ffcc"></div>
+        <div class="color-swatch" style="background:#ff3366" data-color="#ff3366"></div>
+        <div class="color-swatch" style="background:#ffcc00" data-color="#ffcc00"></div>
+        <div class="color-swatch" style="background:#ffffff" data-color="#ffffff"></div>
+        <div class="color-swatch" style="background:#3399ff" data-color="#3399ff"></div>
+        <div class="color-swatch" style="background:#ff6600" data-color="#ff6600"></div>
+        <div class="color-swatch" style="background:#cc00ff" data-color="#cc00ff"></div>
+        <div class="color-swatch" style="background:#00cc44" data-color="#00cc44"></div>
+        <label class="color-custom" title="カスタムカラー">
+          +
+          <input type="color" id="customColor" style="position:absolute;opacity:0;width:0;height:0">
+        </label>
+      </div>
+    </div>
+
+    <div class="section">
+      <div class="section-label">スタイル</div>
+      <div class="slider-row">
+        <label>太さ</label>
+        <input type="range" id="lineWidth" min="1" max="20" value="3">
+        <span class="slider-val" id="lineWidthVal">3</span>
+      </div>
+      <div class="slider-row">
+        <label>透明度</label>
+        <input type="range" id="opacity" min="10" max="100" value="90">
+        <span class="slider-val" id="opacityVal">90</span>
+      </div>
+      <div class="toggle-row">
+        <label>塗りつぶし</label>
+        <label class="toggle">
+          <input type="checkbox" id="fillToggle">
+          <div class="toggle-track"></div>
+          <div class="toggle-thumb"></div>
+        </label>
+      </div>
+      <div class="toggle-row">
+        <label>破線</label>
+        <label class="toggle">
+          <input type="checkbox" id="dashToggle">
+          <div class="toggle-track"></div>
+          <div class="toggle-thumb"></div>
+        </label>
+      </div>
+    </div>
+
+    <div class="actions">
+      <button class="action-btn" id="undoBtn">← 元に戻す</button>
+      <button class="action-btn" id="clearBtn">✕ 全消去</button>
+      <button class="action-btn save-btn" id="saveBtn">↓ 保存</button>
+    </div>
+  </div>
+</div>
+
+<script>
+const video = document.getElementById('videoEl');
+const canvas = document.getElementById('drawCanvas');
+const ctx = canvas.getContext('2d');
+const overlay = document.getElementById('overlay');
+const startBtn = document.getElementById('startBtn');
+const infoBar = document.getElementById('infoBar');
+
+// State
+let tool = 'line';
+let color = '#00ffcc';
+let lineWidth = 3;
+let opacity = 0.9;
+let fill = false;
+let dash = false;
+let drawing = false;
+let startX, startY;
+let shapes = [];
+let snapshot = null;
+
+// Resize canvas
+function resizeCanvas() {
+  const rect = canvas.parentElement.getBoundingClientRect();
+  canvas.width = rect.width;
+  canvas.height = rect.height;
+  redraw();
+}
+window.addEventListener('resize', resizeCanvas);
+resizeCanvas();
+
+// Camera
+startBtn.addEventListener('click', async () => {
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: false });
+    video.srcObject = stream;
+    overlay.style.display = 'none';
+  } catch(e) {
+    alert('カメラにアクセスできませんでした: ' + e.message);
+  }
+});
+
+// Tool selection
+document.querySelectorAll('.tool-btn').forEach(btn => {
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('.tool-btn').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    tool = btn.dataset.tool;
+  });
+});
+
+// Color selection
+document.querySelectorAll('.color-swatch').forEach(sw => {
+  sw.addEventListener('click', () => {
+    document.querySelectorAll('.color-swatch').forEach(s => s.classList.remove('active'));
+    sw.classList.add('active');
+    color = sw.dataset.color;
+  });
+});
+
+document.querySelector('.color-custom').addEventListener('click', () => {
+  document.getElementById('customColor').click();
+});
+document.getElementById('customColor').addEventListener('input', e => {
+  color = e.target.value;
+  document.querySelectorAll('.color-swatch').forEach(s => s.classList.remove('active'));
+});
+
+// Sliders
+document.getElementById('lineWidth').addEventListener('input', e => {
+  lineWidth = parseInt(e.target.value);
+  document.getElementById('lineWidthVal').textContent = lineWidth;
+});
+document.getElementById('opacity').addEventListener('input', e => {
+  opacity = parseInt(e.target.value) / 100;
+  document.getElementById('opacityVal').textContent = e.target.value;
+});
+document.getElementById('fillToggle').addEventListener('change', e => { fill = e.target.checked; });
+document.getElementById('dashToggle').addEventListener('change', e => { dash = e.target.checked; });
+
+// Drawing
+function getPos(e) {
+  const rect = canvas.getBoundingClientRect();
+  const src = e.touches ? e.touches[0] : e;
+  return {
+    x: src.clientX - rect.left,
+    y: src.clientY - rect.top
+  };
+}
+
+function hexToRgba(hex, a) {
+  const r = parseInt(hex.slice(1,3),16);
+  const g = parseInt(hex.slice(3,5),16);
+  const b = parseInt(hex.slice(5,7),16);
+  return `rgba(${r},${g},${b},${a})`;
+}
+
+function applyStyle(c, opts) {
+  c.strokeStyle = hexToRgba(opts.color, opts.opacity);
+  c.fillStyle = hexToRgba(opts.color, opts.opacity * 0.3);
+  c.lineWidth = opts.lineWidth;
+  c.setLineDash(opts.dash ? [opts.lineWidth*3, opts.lineWidth*2] : []);
+  c.lineCap = 'round';
+  c.lineJoin = 'round';
+}
+
+function drawShape(c, shape) {
+  applyStyle(c, shape);
+  c.beginPath();
+  const dx = shape.x2 - shape.x1;
+  const dy = shape.y2 - shape.y1;
+
+  if (shape.tool === 'line') {
+    c.moveTo(shape.x1, shape.y1);
+    c.lineTo(shape.x2, shape.y2);
+    c.stroke();
+  } else if (shape.tool === 'rect') {
+    c.rect(shape.x1, shape.y1, dx, dy);
+    if (shape.fill) c.fill();
+    c.stroke();
+  } else if (shape.tool === 'circle') {
+    const rx = Math.abs(dx)/2, ry = Math.abs(dy)/2;
+    const cx = shape.x1 + dx/2, cy = shape.y1 + dy/2;
+    c.ellipse(cx, cy, rx, ry, 0, 0, Math.PI*2);
+    if (shape.fill) c.fill();
+    c.stroke();
+  } else if (shape.tool === 'arrow') {
+    const angle = Math.atan2(dy, dx);
+    const len = Math.sqrt(dx*dx + dy*dy);
+    const hw = Math.min(20, len*0.3);
+    c.moveTo(shape.x1, shape.y1);
+    c.lineTo(shape.x2, shape.y2);
+    c.stroke();
+    c.beginPath();
+    c.moveTo(shape.x2, shape.y2);
+    c.lineTo(shape.x2 - hw*Math.cos(angle-0.4), shape.y2 - hw*Math.sin(angle-0.4));
+    c.lineTo(shape.x2 - hw*Math.cos(angle+0.4), shape.y2 - hw*Math.sin(angle+0.4));
+    c.closePath();
+    c.fillStyle = hexToRgba(shape.color, shape.opacity);
+    c.fill();
+  } else if (shape.tool === 'cross') {
+    const cx = shape.x1 + dx/2, cy = shape.y1 + dy/2;
+    const r = Math.min(Math.abs(dx), Math.abs(dy))/2;
+    c.moveTo(cx-r, cy-r); c.lineTo(cx+r, cy+r);
+    c.moveTo(cx+r, cy-r); c.lineTo(cx-r, cy+r);
+    c.stroke();
+  } else if (shape.tool === 'measure') {
+    const len2 = Math.sqrt(dx*dx+dy*dy).toFixed(0);
+    const angle2 = Math.atan2(dy, dx);
+    const perpX = Math.sin(angle2)*10, perpY = -Math.cos(angle2)*10;
+    c.moveTo(shape.x1-perpX, shape.y1-perpY); c.lineTo(shape.x1+perpX, shape.y1+perpY);
+    c.moveTo(shape.x2-perpX, shape.y2-perpY); c.lineTo(shape.x2+perpX, shape.y2+perpY);
+    c.moveTo(shape.x1, shape.y1); c.lineTo(shape.x2, shape.y2);
+    c.stroke();
+    c.font = `bold ${Math.max(12, shape.lineWidth*3)}px DM Mono, monospace`;
+    c.fillStyle = hexToRgba(shape.color, shape.opacity);
+    c.textAlign = 'center';
+    const mx = (shape.x1+shape.x2)/2, my = (shape.y1+shape.y2)/2;
+    c.save(); c.translate(mx, my); c.rotate(angle2);
+    c.fillText(len2 + 'px', 0, -8);
+    c.restore();
+  }
+}
+
+function redraw() {
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  shapes.forEach(s => drawShape(ctx, s));
+}
+
+canvas.addEventListener('mousedown', e => {
+  drawing = true;
+  const p = getPos(e);
+  startX = p.x; startY = p.y;
+  snapshot = ctx.getImageData(0, 0, canvas.width, canvas.height);
+});
+
+canvas.addEventListener('mousemove', e => {
+  if (!drawing) return;
+  const p = getPos(e);
+  ctx.putImageData(snapshot, 0, 0);
+  drawShape(ctx, { tool, color, lineWidth, opacity, fill, dash, x1: startX, y1: startY, x2: p.x, y2: p.y });
+  // show distance
+  const dx = p.x-startX, dy = p.y-startY;
+  infoBar.textContent = `(${Math.round(startX)}, ${Math.round(startY)}) → (${Math.round(p.x)}, ${Math.round(p.y)})  距離: ${Math.round(Math.sqrt(dx*dx+dy*dy))}px`;
+});
+
+canvas.addEventListener('mouseup', e => {
+  if (!drawing) return;
+  drawing = false;
+  const p = getPos(e);
+  shapes.push({ tool, color, lineWidth, opacity, fill, dash, x1: startX, y1: startY, x2: p.x, y2: p.y });
+  infoBar.textContent = `図形数: ${shapes.length}`;
+});
+
+canvas.addEventListener('mouseleave', () => { if (drawing) { drawing = false; } });
+
+// Touch
+canvas.addEventListener('touchstart', e => { e.preventDefault(); canvas.dispatchEvent(new MouseEvent('mousedown', { clientX: e.touches[0].clientX, clientY: e.touches[0].clientY })); });
+canvas.addEventListener('touchmove', e => { e.preventDefault(); canvas.dispatchEvent(new MouseEvent('mousemove', { clientX: e.touches[0].clientX, clientY: e.touches[0].clientY })); });
+canvas.addEventListener('touchend', e => { e.preventDefault(); canvas.dispatchEvent(new MouseEvent('mouseup', { clientX: e.changedTouches[0].clientX, clientY: e.changedTouches[0].clientY })); });
+
+// Undo
+document.getElementById('undoBtn').addEventListener('click', () => {
+  shapes.pop();
+  redraw();
+  infoBar.textContent = `図形数: ${shapes.length}`;
+});
+
+// Clear
+document.getElementById('clearBtn').addEventListener('click', () => {
+  shapes = [];
+  redraw();
+  infoBar.textContent = 'キャンバスをクリアしました';
+});
+
+// Save
+document.getElementById('saveBtn').addEventListener('click', () => {
+  const out = document.createElement('canvas');
+  out.width = canvas.width; out.height = canvas.height;
+  const octx = out.getContext('2d');
+  octx.drawImage(video, 0, 0, out.width, out.height);
+  shapes.forEach(s => drawShape(octx, s));
+  const a = document.createElement('a');
+  a.download = `webcam-draw-${Date.now()}.png`;
+  a.href = out.toDataURL('image/png');
+  a.click();
+  infoBar.textContent = '画像を保存しました！';
+});
+
+// Keyboard shortcuts
+document.addEventListener('keydown', e => {
+  if (e.ctrlKey && e.key === 'z') document.getElementById('undoBtn').click();
+  if (e.key === 'Delete') document.getElementById('clearBtn').click();
+});
+</script>
+</body>
+</html>
